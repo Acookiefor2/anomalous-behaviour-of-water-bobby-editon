@@ -23,6 +23,11 @@ var air = 15;
 var topT = 15; // cant be called top, the browser already has one and it wins
 var bottomT = 15;
 
+var ice = 0; // how much of the pond is ice, 0 is none and 1 is all of it
+
+// how bumpy the edge of the ice is, i just typed random numbers
+var bumps = [0, 5, -3, 6, 2, -5, 4, -2, 7, 1, -4, 3, 0];
+
 var lastTime = 0;
 
 slider.value = 15; // firefox remembers where the slider was when you refresh
@@ -42,7 +47,12 @@ function howHeavy(temp) {
 
 function updatePond(dt) {
   // the air only touches the top half
-  topT = topT + (air - topT) * 0.15 * dt;
+  // if theres ice the air cant get to the water at all
+  if (ice > 0) {
+    // do nothing
+  } else {
+    topT = topT + (air - topT) * 0.15 * dt;
+  }
 
   if (topT < 0) {
     topT = 0;
@@ -59,8 +69,25 @@ function updatePond(dt) {
   }
 
   // warm water stays on top so the bottom only heats up slowly
-  if (topT > bottomT) {
+  if (topT > bottomT && ice == 0) {
     bottomT = bottomT + (topT - bottomT) * 0.05 * dt;
+  }
+
+  // freezing and melting
+  if (air < 0 && topT <= 0.01) {
+    // the thicker it is the slower it grows, because its a blanket
+    // the - is there because air is negative and i need it not to be
+    ice = ice + 0.004 * -air * dt / (1 + 8 * ice);
+  } else if (air > 0) {
+    ice = ice - 0.004 * air * dt;
+  }
+
+  if (ice < 0) {
+    ice = 0;
+  }
+  // this is cheating but the pond cant freeze all the way or it kills the fish
+  if (ice > 0.45) {
+    ice = 0.45;
   }
 }
 
@@ -139,6 +166,36 @@ function drawWater() {
   ctx.fillRect(pondLeft, pondTop, pondRight - pondLeft, pondBottom - pondTop);
 }
 
+// the ice hangs down from the top
+function drawIceSheet() {
+  if (ice <= 0) {
+    return;
+  }
+
+  var thick = (pondBottom - pondTop) * ice;
+
+  // no big bumps when the ice is thin or it pokes out of the top
+  var bumpSize = thick / 30;
+  if (bumpSize > 1) {
+    bumpSize = 1;
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(pondLeft, pondTop);
+  for (var i = 0; i < bumps.length; i++) {
+    // 65 because 780 / 12
+    ctx.lineTo(pondLeft + i * 65, pondTop + thick + bumps[i] * bumpSize);
+  }
+  ctx.lineTo(pondRight, pondTop);
+  ctx.closePath();
+  ctx.fillStyle = "rgb(222, 246, 249)";
+  ctx.fill();
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+}
+
 // the sides are wonky on purpose
 function drawPondOutline() {
   ctx.strokeStyle = "black";
@@ -191,6 +248,7 @@ function draw() {
   drawSky();
   drawGround();
   drawWater();
+  drawIceSheet();
   drawPondOutline();
   drawTemperatures();
 
