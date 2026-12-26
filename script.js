@@ -25,6 +25,19 @@ var bottomT = 15;
 
 var ice = 0; // how much of the pond is ice, 0 is none and 1 is all of it
 
+// true is real water, false is the boring liquid
+var isWeird = true;
+
+// where the mouse is on the canvas
+var mouseX = -100;
+var mouseY = -100;
+
+// the switch under the pond
+var switchX = 270;
+var switchY = 551;
+var switchW = 360;
+var switchH = 41;
+
 // how bumpy the edge of the ice is, i just typed random numbers
 var bumps = [0, 5, -3, 6, 2, -5, 4, -2, 7, 1, -4, 3, 0];
 
@@ -41,14 +54,19 @@ slider.addEventListener("input", function () {
 // the numbers arent real weights, its just so i can compare two of them
 // 4 gives 0 and everything else gives less than 0, so 4 always wins
 function howHeavy(temp) {
+  if (isWeird == false) {
+    // boring liquid, colder is just heavier. the end
+    return -temp;
+  }
   var away = temp - 4;
   return -(away * away);
 }
 
 function updatePond(dt) {
   // the air only touches the top half
-  // if theres ice the air cant get to the water at all
-  if (ice > 0) {
+  // if theres ice on top the air cant get to the water at all
+  // (boring ice is at the bottom so it doesnt block anything)
+  if (ice > 0 && isWeird == true) {
     // do nothing
   } else {
     topT = topT + (air - topT) * 0.15 * dt;
@@ -74,22 +92,78 @@ function updatePond(dt) {
   }
 
   // freezing and melting
-  if (air < 0 && topT <= 0.01) {
-    // the thicker it is the slower it grows, because its a blanket
-    // the - is there because air is negative and i need it not to be
-    ice = ice + 0.004 * -air * dt / (1 + 8 * ice);
-  } else if (air > 0) {
-    ice = ice - 0.004 * air * dt;
+  if (isWeird == true) {
+    if (air < 0 && topT <= 0.01) {
+      // the thicker it is the slower it grows, because its a blanket
+      // the - is there because air is negative and i need it not to be
+      ice = ice + 0.004 * -air * dt / (1 + 8 * ice);
+    } else if (air > 0) {
+      ice = ice - 0.004 * air * dt;
+    }
+    // this is cheating but the pond cant freeze all the way or it kills the fish
+    if (ice > 0.45) {
+      ice = 0.45;
+    }
+  } else {
+    // the whole pond has to get cold first, not just the top
+    if (air < 0 && topT <= 0.01 && bottomT <= 0.05) {
+      // no blanket so it never slows down
+      ice = ice + 0.004 * -air * dt;
+    } else if (air > 0) {
+      // melts slower because its hiding at the bottom
+      ice = ice - 0.001 * air * dt;
+    }
+    if (ice > 1) {
+      ice = 1;
+    }
   }
 
   if (ice < 0) {
     ice = 0;
   }
-  // this is cheating but the pond cant freeze all the way or it kills the fish
-  if (ice > 0.45) {
-    ice = 0.45;
+}
+
+
+function resetPond(startTemp) {
+  topT = startTemp;
+  bottomT = startTemp;
+  ice = 0;
+}
+
+
+// the canvas gets squished on small screens so the mouse has to get unsquished
+// the 5 is the black border
+function findMouse(event) {
+  var box = canvas.getBoundingClientRect();
+  mouseX = (event.clientX - box.left - 5) / (box.width - 10) * 900;
+  mouseY = (event.clientY - box.top - 5) / (box.height - 10) * 600;
+}
+
+function mouseIsIn(x, y, w, h) {
+  if (mouseX > x && mouseX < x + w && mouseY > y && mouseY < y + h) {
+    return true;
+  } else {
+    return false;
   }
 }
+
+canvas.addEventListener("pointermove", function (event) {
+  findMouse(event);
+});
+
+canvas.addEventListener("pointerdown", function (event) {
+  findMouse(event);
+
+  if (mouseIsIn(switchX, switchY, switchW, switchH)) {
+    if (isWeird == true) {
+      isWeird = false;
+    } else {
+      isWeird = true;
+    }
+    // start again or you get ice from the wrong liquid
+    resetPond(15);
+  }
+});
 
 
 // gives a colour between two colours. howFar is 0 to 1
@@ -196,6 +270,39 @@ function drawIceSheet() {
   ctx.stroke();
 }
 
+// same thing but upside down, for the boring liquid
+// yes its mostly copy pasted
+function drawIcePile() {
+  if (ice <= 0) {
+    return;
+  }
+
+  var thick = (pondBottom - pondTop) * ice;
+
+  var bumpSize = thick / 30;
+  if (bumpSize > 1) {
+    bumpSize = 1;
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(pondLeft, pondBottom);
+  for (var i = 0; i < bumps.length; i++) {
+    var y = pondBottom - thick + bumps[i] * bumpSize;
+    if (y < pondTop) {
+      y = pondTop; // or it sticks out of the pond
+    }
+    ctx.lineTo(pondLeft + i * 65, y);
+  }
+  ctx.lineTo(pondRight, pondBottom);
+  ctx.closePath();
+  ctx.fillStyle = "rgb(222, 246, 249)";
+  ctx.fill();
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 5;
+  ctx.lineJoin = "round";
+  ctx.stroke();
+}
+
 // the sides are wonky on purpose
 function drawPondOutline() {
   ctx.strokeStyle = "black";
@@ -242,15 +349,56 @@ function drawTemperatures() {
   drawBigText("Bottom: " + bottomT.toFixed(1) + "°C", 84, 440);
 }
 
+function drawSwitch() {
+  var half = switchW / 2;
+
+  ctx.fillStyle = "white";
+  ctx.fillRect(switchX, switchY, switchW, switchH);
+
+  // orange on the side thats on
+  ctx.fillStyle = "#ff7f27";
+  if (isWeird == true) {
+    ctx.fillRect(switchX, switchY, half, switchH);
+  } else {
+    ctx.fillRect(switchX + half, switchY, half, switchH);
+  }
+
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.strokeRect(switchX, switchY, switchW, switchH);
+  ctx.beginPath();
+  ctx.moveTo(switchX + half, switchY);
+  ctx.lineTo(switchX + half, switchY + switchH);
+  ctx.stroke();
+
+  ctx.fillStyle = "black";
+  ctx.font = "bold 20px 'Comic Sans MS', 'Comic Neue', cursive";
+  ctx.textAlign = "center";
+  ctx.fillText("Real water", switchX + half / 2, switchY + 27);
+  ctx.fillText("Boring liquid", switchX + half + half / 2, switchY + 27);
+}
+
 
 function draw() {
   // order matters, later things go on top
   drawSky();
   drawGround();
   drawWater();
-  drawIceSheet();
+  if (isWeird == true) {
+    drawIceSheet();
+  } else {
+    drawIcePile();
+  }
   drawPondOutline();
   drawTemperatures();
+  drawSwitch();
+
+  if (mouseIsIn(switchX, switchY, switchW, switchH)) {
+    canvas.style.cursor = "pointer";
+  } else {
+    canvas.style.cursor = "default";
+  }
 
   airLabel.textContent = "Air: " + air + "°C";
 }
