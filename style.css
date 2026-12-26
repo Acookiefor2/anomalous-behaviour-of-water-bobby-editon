@@ -1,0 +1,77 @@
+/* the green is the same green as the grass in lake.png */
+body {
+  margin: 0;
+  padding: 14px 0;
+  background: #22b14c;
+  font-family: "Comic Sans MS", "Comic Neue", cursive;
+  text-align: center;
+}
+
+/* the calc is so the slider doesnt fall off the bottom on small laptops */
+#game {
+  display: block;
+  margin: 0 auto;
+  width: min(900px, 94vw, calc((100vh - 120px) * 1.5));
+  border: 5px solid black;
+  background: white;
+}
+
+#controls {
+  width: min(900px, 94vw, calc((100vh - 120px) * 1.5));
+  margin: 12px auto 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+#airLabel {
+  font-size: 24px;
+  font-weight: bold;
+  width: 160px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* sliders are horrible to style, you have to do it twice */
+#airSlider {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+#airSlider::-webkit-slider-runnable-track {
+  height: 14px;
+  background: white;
+  border: 4px solid black;
+  border-radius: 10px;
+}
+#airSlider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 30px;
+  height: 36px;
+  margin-top: -12px;
+  background: #ff7f27;
+  border: 4px solid black;
+  border-radius: 9px;
+}
+#airSlider::-moz-range-track {
+  height: 14px;
+  background: white;
+  border: 4px solid black;
+  border-radius: 10px;
+}
+#airSlider::-moz-range-thumb {
+  width: 24px;
+  height: 30px;
+  background: #ff7f27;
+  border: 4px solid black;
+  border-radius: 9px;
+}
+#airSlider:focus-visible {
+  outline: 3px dashed black;
+  outline-offset: 4px;
+}

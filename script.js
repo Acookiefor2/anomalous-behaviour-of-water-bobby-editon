@@ -1,0 +1,170 @@
+// bobby fischer
+// a game about why ice floats
+
+var canvas = document.getElementById("game");
+var ctx = canvas.getContext("2d");
+var slider = document.getElementById("airSlider");
+var airLabel = document.getElementById("airLabel");
+
+// twice as many pixels but everything is still 900 x 600
+// the text was blurry without this
+canvas.width = 1800;
+canvas.height = 1200;
+ctx.scale(2, 2);
+
+// the pond
+var pondLeft = 60;
+var pondRight = 840;
+var pondTop = 120;
+var pondBottom = 540;
+
+// temperatures
+var air = 15;
+var topT = 15; // cant be called top, the browser already has one and it wins
+var bottomT = 15;
+
+
+slider.addEventListener("input", function () {
+  air = Number(slider.value); // its a string if you dont do this
+});
+
+
+// gives a colour between two colours. howFar is 0 to 1
+function mixColour(r1, g1, b1, r2, g2, b2, howFar) {
+  if (howFar < 0) {
+    howFar = 0;
+  }
+  if (howFar > 1) {
+    howFar = 1;
+  }
+  var r = Math.round(r1 + (r2 - r1) * howFar);
+  var g = Math.round(g1 + (g2 - g1) * howFar);
+  var b = Math.round(b1 + (b2 - b1) * howFar);
+  return "rgb(" + r + "," + g + "," + b + ")";
+}
+
+// cold = dark blue, warm = light greenish
+function waterColour(temp) {
+  return mixColour(24, 44, 120, 125, 210, 190, temp / 20);
+}
+
+
+function drawSky() {
+  // -20 is 0 and 20 is 1
+  var howWarm = (air + 20) / 40;
+  ctx.fillStyle = mixColour(158, 163, 172, 150, 217, 245, howWarm);
+  ctx.fillRect(0, 0, 900, 600);
+}
+
+function drawGround() {
+  ctx.fillStyle = "#22b14c";
+  ctx.fillRect(0, pondTop, 900, 600 - pondTop);
+
+  // line along the top of the grass
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(0, pondTop - 3);
+  ctx.lineTo(22, pondTop + 1);
+  ctx.lineTo(pondLeft, pondTop);
+  ctx.moveTo(pondRight, pondTop);
+  ctx.lineTo(872, pondTop - 3);
+  ctx.lineTo(900, pondTop + 1);
+  ctx.stroke();
+
+  drawGrass(28, 210);
+  drawGrass(868, 330);
+  drawGrass(30, 455);
+  drawGrass(200, 584);
+  drawGrass(690, 586);
+}
+
+// copied the grass from the lake drawing
+function drawGrass(x, y) {
+  ctx.strokeStyle = "#1c9540";
+  ctx.lineWidth = 4;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x - 17, y - 20);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x + 1, y - 25);
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + 19, y - 14);
+  ctx.stroke();
+}
+
+function drawWater() {
+  var g = ctx.createLinearGradient(0, pondTop, 0, pondBottom);
+  g.addColorStop(0, waterColour(topT));
+  g.addColorStop(0.3, waterColour(topT));
+  g.addColorStop(0.7, waterColour(bottomT));
+  g.addColorStop(1, waterColour(bottomT));
+  ctx.fillStyle = g;
+  ctx.fillRect(pondLeft, pondTop, pondRight - pondLeft, pondBottom - pondTop);
+}
+
+// the sides are wonky on purpose
+function drawPondOutline() {
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 6;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(pondLeft, pondTop - 2);
+  ctx.lineTo(pondLeft - 2, 230);
+  ctx.lineTo(pondLeft + 1, 390);
+  ctx.lineTo(pondLeft - 1, pondBottom - 8);
+  ctx.lineTo(pondLeft + 9, pondBottom + 1);
+  ctx.lineTo(310, pondBottom - 1);
+  ctx.lineTo(560, pondBottom + 2);
+  ctx.lineTo(pondRight - 10, pondBottom);
+  ctx.lineTo(pondRight + 1, pondBottom - 9);
+  ctx.lineTo(pondRight - 1, 400);
+  ctx.lineTo(pondRight + 2, 250);
+  ctx.lineTo(pondRight, pondTop - 2);
+  ctx.stroke();
+
+  // thin line where the water starts
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(pondLeft, pondTop);
+  ctx.lineTo(pondRight, pondTop);
+  ctx.stroke();
+}
+
+// white text with a black outline so you can read it on anything
+function drawBigText(text, x, y) {
+  ctx.font = "bold 34px 'Comic Sans MS', 'Comic Neue', cursive";
+  ctx.textAlign = "left";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = "black";
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = "white";
+  ctx.fillText(text, x, y);
+}
+
+function drawTemperatures() {
+  drawBigText("Top: " + topT.toFixed(1) + "°C", 84, 172);
+  drawBigText("Bottom: " + bottomT.toFixed(1) + "°C", 84, 440);
+}
+
+
+function draw() {
+  // order matters, later things go on top
+  drawSky();
+  drawGround();
+  drawWater();
+  drawPondOutline();
+  drawTemperatures();
+
+  airLabel.textContent = "Air: " + air + "°C";
+}
+
+function gameLoop() {
+  // TODO the water ignores the air right now
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
