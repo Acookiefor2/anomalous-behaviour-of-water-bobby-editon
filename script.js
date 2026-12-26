@@ -23,10 +23,46 @@ var air = 15;
 var topT = 15; // cant be called top, the browser already has one and it wins
 var bottomT = 15;
 
+var lastTime = 0;
+
+slider.value = 15; // firefox remembers where the slider was when you refresh
 
 slider.addEventListener("input", function () {
   air = Number(slider.value); // its a string if you dont do this
 });
+
+
+// how heavy water is at some temperature
+// the numbers arent real weights, its just so i can compare two of them
+// 4 gives 0 and everything else gives less than 0, so 4 always wins
+function howHeavy(temp) {
+  var away = temp - 4;
+  return -(away * away);
+}
+
+function updatePond(dt) {
+  // the air only touches the top half
+  topT = topT + (air - topT) * 0.15 * dt;
+
+  if (topT < 0) {
+    topT = 0;
+  }
+
+  // if the top is heavier it sinks and they mix
+  // nothing in here tells the bottom to stop at 4. it just does. i checked
+  var topHeavy = howHeavy(topT);
+  var bottomHeavy = howHeavy(bottomT);
+  if (topHeavy > bottomHeavy) {
+    var average = (topT + bottomT) / 2;
+    topT = average;
+    bottomT = average;
+  }
+
+  // warm water stays on top so the bottom only heats up slowly
+  if (topT > bottomT) {
+    bottomT = bottomT + (topT - bottomT) * 0.05 * dt;
+  }
+}
 
 
 // gives a colour between two colours. howFar is 0 to 1
@@ -161,10 +197,19 @@ function draw() {
   airLabel.textContent = "Air: " + air + "°C";
 }
 
-function gameLoop() {
-  // TODO the water ignores the air right now
+function gameLoop(now) {
+  // now is in milliseconds
+  var dt = (now - lastTime) / 1000;
+  lastTime = now;
+
+  // if you switch tabs dt gets huge and the pond goes insane
+  if (dt > 0.05) {
+    dt = 0.05;
+  }
+
+  updatePond(dt);
   draw();
   requestAnimationFrame(gameLoop);
 }
 
-gameLoop();
+requestAnimationFrame(gameLoop);
