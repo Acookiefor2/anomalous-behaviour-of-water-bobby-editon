@@ -5,6 +5,7 @@ var canvas = document.getElementById("game");
 var ctx = canvas.getContext("2d");
 var slider = document.getElementById("airSlider");
 var airLabel = document.getElementById("airLabel");
+var controls = document.getElementById("controls");
 
 // twice as many pixels but everything is still 900 x 600
 // the text was blurry without this
@@ -44,6 +45,15 @@ var bobbyGoingRight = false;
 var bobbyAlive = true; // for now
 var bobbyTime = 0; // only for the bobbing up and down
 
+// the lake at the start
+var lakePic = new Image();
+lakePic.src = "art/lake.png";
+var finPic = new Image();
+finPic.src = "art/fin.png";
+var finX = 480;
+var finY = 270;
+var finGoingRight = false;
+
 // loose bits of ice
 var icePic = new Image();
 icePic.src = "art/ice.png";
@@ -73,7 +83,7 @@ var switchW = 360;
 var switchH = 41;
 
 // where the player is
-var chapter = 1;
+var chapter = 0;
 var part = 0; // every chapter is cut into parts. part 0 is always the first one
 var partTime = 0; // seconds since this part started
 var guess = 0; // which answer they clicked, 1 2 or 3
@@ -318,6 +328,12 @@ canvas.addEventListener("pointermove", function (event) {
 canvas.addEventListener("pointerdown", function (event) {
   findMouse(event);
 
+  // click anywhere to go in
+  if (chapter == 0) {
+    goInTheLake();
+    return;
+  }
+
   // did they click a button
   for (var i = 0; i < buttons.length; i++) {
     var b = buttons[i];
@@ -376,7 +392,9 @@ document.addEventListener("keydown", function (event) {
   if (event.repeat) {
     return;
   }
-  if (event.key == "Enter" && buttons.length == 1) {
+  if (event.key == "Enter" && chapter == 0) {
+    goInTheLake();
+  } else if (event.key == "Enter" && buttons.length == 1) {
     buttonClicked(buttons[0].name);
   } else if (event.key == "1") {
     pressAnswer("answer1");
@@ -404,6 +422,13 @@ function goToPart(number) {
   partTime = 0;
 }
 
+function goInTheLake() {
+  // part 1 is zooming in, dont start it twice
+  if (part == 0) {
+    goToPart(1);
+  }
+}
+
 function goToChapter(number) {
   chapter = number;
   goToPart(0);
@@ -411,7 +436,14 @@ function goToChapter(number) {
   isWeird = true;
   slider.min = -20;
 
-  if (chapter == 1) {
+  // no slider on the lake, it gives it away
+  if (chapter == 0) {
+    controls.style.visibility = "hidden";
+  } else {
+    controls.style.visibility = "visible";
+  }
+
+  if (chapter == 0 || chapter == 1) {
     air = 15;
     resetPond(15);
     sliderLocked = true;
@@ -483,7 +515,7 @@ function buttonClicked(name) {
   } else if (name == "rematch") {
     startRematch();
   } else if (name == "again") {
-    goToChapter(1);
+    goToChapter(0);
   } else if (name == "next") {
     if (chapter == 1) {
       if (part == 0) {
@@ -567,7 +599,23 @@ function makeItWinter(dt) {
 function updateChapter(dt) {
   partTime = partTime + dt;
 
-  if (chapter == 2) {
+  if (chapter == 0) {
+    if (part == 0) {
+      // the fin swims side to side
+      if (finGoingRight == true) {
+        finX = finX + 50 * dt;
+      } else {
+        finX = finX - 50 * dt;
+      }
+      if (finX < 230) {
+        finGoingRight = true;
+      } else if (finX > 660) {
+        finGoingRight = false;
+      }
+    } else if (partTime > 0.9) {
+      goToChapter(1);
+    }
+  } else if (chapter == 2) {
     if (part == 0 && topT < 3) {
       goToPart(1);
       sliderLocked = true;
@@ -1099,6 +1147,62 @@ function drawArrow(x, y) {
 // ---------- WHAT EACH CHAPTER SAYS ----------
 // this is so long. im sorry
 
+function drawLake() {
+  ctx.fillStyle = "#22b14c";
+  ctx.fillRect(0, 0, 900, 600);
+
+  ctx.save();
+
+  // zoom into the fin after they click
+  // move to the fin, make it bigger, move back. dont ask
+  if (part == 1) {
+    var zoom = 1 + partTime * partTime * 6;
+    ctx.translate(finX + 21, finY + 40);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-(finX + 21), -(finY + 40));
+  }
+
+  // the picture is a different shape to the screen so a bit gets cut off the top and bottom
+  ctx.drawImage(lakePic, 0, -62, 900, 724);
+
+  var y = finY + Math.sin(bobbyTime * 2) * 3;
+
+  // fin is the size i drew it, 43 x 55. it goes blurry if you stretch it
+  if (finGoingRight == true) {
+    ctx.save();
+    ctx.translate(finX + 43, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(finPic, 0, 0, 43, 55);
+    ctx.restore();
+  } else {
+    ctx.drawImage(finPic, finX, y, 43, 55);
+  }
+
+  // little waves next to it
+  var wave = Math.sin(bobbyTime * 3) * 4;
+  ctx.strokeStyle = "#8f97ee";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(finX - 20 - wave, finY + 54);
+  ctx.lineTo(finX + 4, finY + 58);
+  ctx.lineTo(finX + 38, finY + 58);
+  ctx.lineTo(finX + 63 + wave, finY + 54);
+  ctx.moveTo(finX - 6 - wave, finY + 69);
+  ctx.lineTo(finX + 48 + wave, finY + 69);
+  ctx.stroke();
+
+  ctx.restore();
+
+  if (part == 0) {
+    drawBox(285, 535, 330, 46);
+    ctx.fillStyle = "black";
+    ctx.font = "bold 20px 'Comic Sans MS', 'Comic Neue', cursive";
+    ctx.textAlign = "center";
+    ctx.fillText("Is that a shark? Click it", 450, 565);
+  }
+}
+
 function drawChapter1() {
   if (part == 0) {
     drawStory("Not a shark. This is Bobby. He lives at the bottom of this pond and he is furious about it.", true);
@@ -1454,7 +1558,9 @@ function drawChapter6() {
 function draw() {
   buttons = [];
 
-  if (chapter == 6) {
+  if (chapter == 0) {
+    drawLake();
+  } else if (chapter == 6) {
     drawChapter6();
   } else {
     // order matters, later things go on top
@@ -1504,6 +1610,9 @@ function draw() {
 
   // little hand when you can click something
   var hand = false;
+  if (chapter == 0) {
+    hand = true;
+  }
   for (var i = 0; i < buttons.length; i++) {
     if (mouseIsIn(buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h)) {
       hand = true;
@@ -1551,5 +1660,5 @@ function gameLoop(now) {
   requestAnimationFrame(gameLoop);
 }
 
-goToChapter(1);
+goToChapter(0);
 requestAnimationFrame(gameLoop);
