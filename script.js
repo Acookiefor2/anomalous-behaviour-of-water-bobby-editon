@@ -28,6 +28,21 @@ var ice = 0; // how much of the pond is ice, 0 is none and 1 is all of it
 // true is real water, false is the boring liquid
 var isWeird = true;
 
+// bobby
+var bobbyPic = new Image();
+bobbyPic.src = "art/bobby.png";
+var bobbyDeadPic = new Image();
+bobbyDeadPic.src = "art/bobby_dead.png";
+
+var bobbyTitle = "bobby.png"; // his full title, shows when you hover on him
+var bobbyX = 400;
+var bobbyY = 484;
+var bobbyW = 150;
+var bobbyH = 46;
+var bobbyGoingRight = false;
+var bobbyAlive = true; // for now
+var bobbyTime = 0; // only for the bobbing up and down
+
 // where the mouse is on the canvas
 var mouseX = -100;
 var mouseY = -100;
@@ -128,6 +143,51 @@ function resetPond(startTemp) {
   topT = startTemp;
   bottomT = startTemp;
   ice = 0;
+  bobbyAlive = true; // welcome back
+}
+
+
+function updateBobby(dt) {
+  bobbyTime = bobbyTime + dt;
+
+  if (bobbyAlive == true) {
+    // swim
+    if (bobbyGoingRight == true) {
+      bobbyX = bobbyX + 45 * dt;
+    } else {
+      bobbyX = bobbyX - 45 * dt;
+    }
+
+    // turn around at the walls
+    if (bobbyX < pondLeft + 10) {
+      bobbyX = pondLeft + 10;
+      bobbyGoingRight = true;
+    } else if (bobbyX + bobbyW > pondRight - 10) {
+      bobbyX = pondRight - 10 - bobbyW;
+      bobbyGoingRight = false;
+    }
+
+    // 10 above whatever hes standing on. swimming on. you know
+    if (isWeird == true) {
+      bobbyY = pondBottom - 10 - bobbyH;
+    } else {
+      bobbyY = pondBottom - 420 * ice - 10 - bobbyH;
+    }
+
+    // no more room
+    if (ice >= 0.85) {
+      bobbyAlive = false;
+    }
+  } else {
+    // float up to the top and stay there
+    var floatY = pondTop - 16;
+    if (bobbyY > floatY) {
+      bobbyY = bobbyY - 30 * dt;
+    }
+    if (bobbyY < floatY) {
+      bobbyY = floatY;
+    }
+  }
 }
 
 
@@ -303,6 +363,76 @@ function drawIcePile() {
   ctx.stroke();
 }
 
+function drawBobby() {
+  var x = bobbyX;
+  var y = bobbyY;
+  var pic = bobbyPic;
+  var flip = false;
+
+  if (bobbyAlive == true) {
+    // little bit of up and down so he doesnt look like a sticker
+    y = y + Math.sin(bobbyTime * 2) * 3;
+
+    // brrr
+    if (bottomT < 2) {
+      x = x + (Math.random() * 4 - 2);
+      y = y + (Math.random() * 2 - 1);
+    }
+
+    // the drawing faces left
+    if (bobbyGoingRight == true) {
+      flip = true;
+    }
+  } else {
+    pic = bobbyDeadPic;
+    y = y + Math.sin(bobbyTime * 1.2) * 2;
+
+    // this one faces right so its the other way around. took me ages
+    if (bobbyGoingRight == false) {
+      flip = true;
+    }
+  }
+
+  if (flip == true) {
+    ctx.save();
+    ctx.translate(x + bobbyW, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(pic, 0, 0, bobbyW, bobbyH);
+    ctx.restore();
+  } else {
+    ctx.drawImage(pic, x, y, bobbyW, bobbyH);
+  }
+}
+
+// shows his title when the mouse is on him
+function drawBobbyTitle() {
+  if (mouseIsIn(bobbyX, bobbyY, bobbyW, bobbyH) == false) {
+    return;
+  }
+
+  ctx.font = "bold 20px 'Comic Sans MS', 'Comic Neue', cursive";
+  var w = ctx.measureText(bobbyTitle).width + 28;
+  var x = bobbyX + bobbyW / 2 - w / 2;
+  var y = bobbyY - 52;
+
+  // keep it on the screen
+  if (x < 8) {
+    x = 8;
+  } else if (x + w > 892) {
+    x = 892 - w;
+  }
+
+  ctx.fillStyle = "white";
+  ctx.fillRect(x, y, w, 38);
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.strokeRect(x, y, w, 38);
+  ctx.fillStyle = "black";
+  ctx.textAlign = "center";
+  ctx.fillText(bobbyTitle, x + w / 2, y + 26);
+}
+
 // the sides are wonky on purpose
 function drawPondOutline() {
   ctx.strokeStyle = "black";
@@ -391,8 +521,10 @@ function draw() {
     drawIcePile();
   }
   drawPondOutline();
+  drawBobby();
   drawTemperatures();
   drawSwitch();
+  drawBobbyTitle();
 
   if (mouseIsIn(switchX, switchY, switchW, switchH)) {
     canvas.style.cursor = "pointer";
@@ -414,6 +546,7 @@ function gameLoop(now) {
   }
 
   updatePond(dt);
+  updateBobby(dt);
   draw();
   requestAnimationFrame(gameLoop);
 }
