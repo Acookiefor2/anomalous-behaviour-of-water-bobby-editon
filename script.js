@@ -72,6 +72,19 @@ var switchY = 551;
 var switchW = 360;
 var switchH = 41;
 
+// where the player is
+var chapter = 1;
+var part = 0; // every chapter is cut into parts. part 0 is always the first one
+var partTime = 0; // seconds since this part started
+var guess = 0; // which answer they clicked, 1 2 or 3
+var sliderLocked = true;
+
+// all the buttons on the screen right now. gets emptied and filled every frame
+var buttons = [];
+
+// the last line of the game
+var endLine = "Ice floats, so Bobby lives. He is still angry.";
+
 // how bumpy the edge of the ice is, i just typed random numbers
 var bumps = [0, 5, -3, 6, 2, -5, 4, -2, 7, 1, -4, 3, 0];
 
@@ -263,7 +276,7 @@ function updateBobby(dt) {
     }
   } else {
     // float up to the top and stay there
-    var floatY = pondTop - 16;
+    var floatY = pondTop - 9; // any higher and the text box chops his head
     if (bobbyY > floatY) {
       bobbyY = bobbyY - 30 * dt;
     }
@@ -297,16 +310,218 @@ canvas.addEventListener("pointermove", function (event) {
 canvas.addEventListener("pointerdown", function (event) {
   findMouse(event);
 
-  if (mouseIsIn(switchX, switchY, switchW, switchH)) {
+  // did they click a button
+  for (var i = 0; i < buttons.length; i++) {
+    var b = buttons[i];
+    if (mouseIsIn(b.x, b.y, b.w, b.h)) {
+      buttonClicked(b.name);
+      return;
+    }
+  }
+
+  if (switchWorks() && mouseIsIn(switchX, switchY, switchW, switchH)) {
     if (isWeird == true) {
       isWeird = false;
     } else {
       isWeird = true;
     }
+
     // start again or you get ice from the wrong liquid
-    resetPond(15);
+    if (chapter == 4) {
+      resetPond(10);
+      goToPart(1);
+    } else {
+      resetPond(15);
+    }
   }
 });
+
+// enter for next and 1 2 3 for the questions
+document.addEventListener("keydown", function (event) {
+  if (event.repeat) {
+    return;
+  }
+  if (event.key == "Enter" && buttons.length == 1) {
+    buttonClicked(buttons[0].name);
+  } else if (event.key == "1") {
+    pressAnswer("answer1");
+  } else if (event.key == "2") {
+    pressAnswer("answer2");
+  } else if (event.key == "3") {
+    pressAnswer("answer3");
+  }
+});
+
+function pressAnswer(name) {
+  for (var i = 0; i < buttons.length; i++) {
+    if (buttons[i].name == name) {
+      buttonClicked(name);
+      return;
+    }
+  }
+}
+
+
+// ---------- CHAPTERS ----------
+
+function goToPart(number) {
+  part = number;
+  partTime = 0;
+}
+
+function goToChapter(number) {
+  chapter = number;
+  goToPart(0);
+  guess = 0;
+  isWeird = true;
+  slider.min = -20;
+
+  if (chapter == 1) {
+    air = 15;
+    resetPond(15);
+    sliderLocked = true;
+  } else if (chapter == 2) {
+    air = 15;
+    resetPond(15);
+    slider.min = 0; // no ice yet, thats chapter 3
+    sliderLocked = false;
+  } else if (chapter == 3) {
+    air = 10;
+    resetPond(10);
+    sliderLocked = true;
+  } else if (chapter == 4) {
+    air = 10;
+    resetPond(10);
+    sliderLocked = true;
+  } else if (chapter == 6) {
+    air = 10;
+    resetPond(10);
+    sliderLocked = true;
+  } else if (chapter == 7) {
+    air = 15;
+    resetPond(15);
+    sliderLocked = false;
+  }
+
+  slider.value = air;
+}
+
+function buttonClicked(name) {
+  buttons = []; // so you cant click it twice
+
+  if (name == "answer1" || name == "answer2" || name == "answer3") {
+    if (name == "answer1") {
+      guess = 1;
+    } else if (name == "answer2") {
+      guess = 2;
+    } else {
+      guess = 3;
+    }
+    // all the questions go to the part after them
+    goToPart(part + 1);
+  } else if (name == "reset") {
+    air = 15;
+    slider.value = 15;
+    resetPond(15);
+  } else if (name == "again") {
+    goToChapter(1);
+  } else if (name == "next") {
+    if (chapter == 1) {
+      if (part == 0) {
+        goToPart(1);
+      } else {
+        goToChapter(2);
+      }
+    } else if (chapter == 2) {
+      goToChapter(3);
+    } else if (chapter == 3) {
+      goToChapter(4);
+    } else if (chapter == 4) {
+      goToChapter(6); // TODO chapter 5
+    } else if (chapter == 6) {
+      if (part == 0) {
+        goToPart(1);
+      } else if (part == 1) {
+        goToPart(2);
+      } else {
+        goToChapter(7);
+      }
+    }
+  }
+}
+
+// is the switch on the screen
+function switchShows() {
+  if (chapter == 4 || chapter == 7) {
+    return true;
+  }
+  return false;
+}
+
+// can you actually click it
+function switchWorks() {
+  if (chapter == 7) {
+    return true;
+  } else if (chapter == 4 && part == 0) {
+    return true;
+  }
+  return false;
+}
+
+// the pond stops while there are questions
+function pondIsRunning() {
+  if (chapter == 1) {
+    return true;
+  } else if (chapter == 2 && part == 0) {
+    return true;
+  } else if (chapter == 3 && part > 0) {
+    return true;
+  } else if (chapter == 4 && part == 2) {
+    return true;
+  } else if (chapter == 7) {
+    return true;
+  } else {
+    return false;
+  }
+}
+
+// slides the air down to -15 by itself
+function makeItWinter(dt) {
+  air = air - 12.5 * dt;
+  if (air < -15) {
+    air = -15;
+  }
+}
+
+function updateChapter(dt) {
+  partTime = partTime + dt;
+
+  if (chapter == 2) {
+    if (part == 0 && topT < 3) {
+      goToPart(1);
+      sliderLocked = true;
+    }
+  } else if (chapter == 3) {
+    if (part == 1) {
+      makeItWinter(dt);
+      if (partTime > 30) {
+        goToPart(2);
+      }
+    }
+  } else if (chapter == 4) {
+    if (part == 2) {
+      makeItWinter(dt);
+      if (bobbyAlive == false) {
+        goToPart(3);
+      }
+    } else if (part == 3) {
+      // 2 seconds of nothing. let them think about what they did
+      if (partTime > 2) {
+        goToPart(4);
+      }
+    }
+  }
+}
 
 
 // gives a colour between two colours. howFar is 0 to 1
@@ -671,30 +886,433 @@ function drawSwitch() {
 }
 
 
-function draw() {
-  // order matters, later things go on top
-  drawSky();
-  drawGround();
-  drawWater();
-  drawChunks(); // before the big ice so it can cover them
-  if (isWeird == true) {
-    drawIceSheet();
-  } else {
-    drawIcePile();
-  }
-  drawPondOutline();
-  drawBobby();
-  drawTemperatures();
-  drawSwitch();
-  drawBobbyTitle();
+// ---------- TEXT AND BUTTONS ----------
 
-  if (mouseIsIn(switchX, switchY, switchW, switchH)) {
+function drawBox(x, y, w, h) {
+  ctx.fillStyle = "white";
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.strokeRect(x, y, w, h);
+}
+
+// draws a button AND adds it to the list so it can be clicked
+function drawButton(name, text, x, y, w, h) {
+  buttons.push({ name: name, x: x, y: y, w: w, h: h });
+
+  if (mouseIsIn(x, y, w, h)) {
+    ctx.fillStyle = "#ffb27a";
+  } else {
+    ctx.fillStyle = "#ff7f27";
+  }
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.strokeRect(x, y, w, h);
+
+  ctx.fillStyle = "black";
+  ctx.font = "bold 20px 'Comic Sans MS', 'Comic Neue', cursive";
+  ctx.textAlign = "center";
+  ctx.fillText(text, x + w / 2, y + h / 2 + 7);
+}
+
+// the box in the sky. hasNext is if it gets a next button
+function drawStory(text, hasNext) {
+  drawBox(60, 9, 780, 96);
+
+  var textWidth = 745;
+  if (hasNext == true) {
+    textWidth = 615;
+  }
+
+  ctx.font = "20px 'Comic Sans MS', 'Comic Neue', cursive";
+  var lines = splitIntoLines(text, textWidth);
+  ctx.fillStyle = "black";
+  ctx.textAlign = "left";
+  // so its in the middle if theres only 1 or 2 lines
+  var startY = 64 - (lines.length - 1) * 13;
+  for (var i = 0; i < lines.length; i++) {
+    ctx.fillText(lines[i], 78, startY + i * 26);
+  }
+
+  if (hasNext == true) {
+    drawButton("next", "Next", 712, 34, 110, 46);
+  }
+}
+
+// answer3 can be "" if there are only 2
+function drawQuestion(question, answer1, answer2, answer3) {
+  var h = 190;
+  if (answer3 != "") {
+    h = 248;
+  }
+  drawBox(345, 190, 475, h); // on the right or it covers the temperatures
+
+  ctx.fillStyle = "black";
+  ctx.font = "bold 24px 'Comic Sans MS', 'Comic Neue', cursive";
+  ctx.textAlign = "center";
+  ctx.fillText(question, 582, 234);
+
+  drawButton("answer1", answer1, 370, 256, 425, 46);
+  drawButton("answer2", answer2, 370, 314, 425, 46);
+  if (answer3 != "") {
+    drawButton("answer3", answer3, 370, 372, 425, 46);
+  }
+}
+
+// points left. it wiggles so people look at it
+function drawArrow(x, y) {
+  x = x + Math.sin(bobbyTime * 5) * 6;
+  ctx.strokeStyle = "black";
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // black one then a smaller orange one on top
+  for (var i = 0; i < 2; i++) {
+    if (i == 0) {
+      ctx.strokeStyle = "black";
+      ctx.lineWidth = 15;
+    } else {
+      ctx.strokeStyle = "#ff7f27";
+      ctx.lineWidth = 7;
+    }
+    ctx.beginPath();
+    ctx.moveTo(x + 75, y);
+    ctx.lineTo(x, y);
+    ctx.moveTo(x + 22, y - 18);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + 22, y + 18);
+    ctx.stroke();
+  }
+}
+
+
+// ---------- WHAT EACH CHAPTER SAYS ----------
+// this is so long. im sorry
+
+function drawChapter1() {
+  if (part == 0) {
+    drawStory("Not a shark. This is Bobby. He lives at the bottom of this pond and he is furious about it.", true);
+  } else {
+    drawStory("The pond has two temperatures, one for the top half and one for the bottom half. Watch them both. Bobby only cares about the bottom one.", true);
+    drawArrow(345, 160);
+    drawArrow(395, 428);
+  }
+}
+
+function drawChapter2() {
+  if (part == 0) {
+    if (topT < 3.9) {
+      drawStory("Hang on. The bottom stopped and the top is still going.", false);
+    } else if (air >= 3 && topT - air < 1) {
+      drawStory("That's as cold as it gets with the air like this. Drag it lower. The top has to get under 3°C.", false);
+    } else if (topT < 14) {
+      drawStory("Both numbers go down together. The cold water at the top is heavier, so it sinks and mixes everything up.", false);
+    } else {
+      drawStory("Your turn. Drag the slider under the pond to make the air colder. Get the TOP under 3°C.", false);
+    }
+  } else if (part == 1) {
+    drawStory("The bottom is stuck at 4°C but the top kept going.", false);
+    drawQuestion("Why did the bottom stop?", "Bobby is keeping it warm", "Water is heaviest at 4°C", "The bottom half gave up");
+  } else {
+    if (guess == 1) {
+      drawStory("He wishes. Water is heaviest at 4°C, so anything colder than that floats. The cold stays at the top and can't get to him.", true);
+    } else if (guess == 2) {
+      drawStory("Yes. Water is heaviest at 4°C, so anything colder than that floats. The cold stays at the top and can't get to Bobby.", true);
+    } else {
+      drawStory("It didn't give up. Water is heaviest at 4°C, so anything colder than that floats. The cold stays at the top.", true);
+    }
+  }
+}
+
+function drawChapter3() {
+  if (part == 0) {
+    drawStory("Winter is coming. The air is about to go down to -15°C and you can't stop it.", false);
+    drawQuestion("Where does the ice start?", "Top", "Bottom", "");
+  } else if (part == 1) {
+    if (ice == 0) {
+      if (topT < 3.9) {
+        drawStory("There it is again. The bottom stopped at 4°C and the top is on its own now.", false);
+      } else {
+        drawStory("Winter. The slider is locked for 30 seconds. Nothing you can do, just watch.", false);
+      }
+    } else if (ice < 0.12) {
+      drawStory("Ice. At the top, because that's where the coldest water is.", false);
+    } else if (ice < 0.33) {
+      drawStory("It's growing slower now. The ice is a blanket. The thicker it gets, the harder it is for the cold to get through.", false);
+    } else {
+      drawStory("Down at the bottom it's still 4°C. Bobby is fine. He has not said thank you.", false);
+    }
+  } else {
+    if (guess == 1) {
+      drawStory("You said top and it was the top. The coldest water floats, so it freezes first, and then the ice floats too. Bobby is alive and not grateful.", true);
+    } else {
+      drawStory("You said bottom. It was the top. The coldest water floats, so that's where it freezes, and the ice stays up there. Bobby expected better from you.", true);
+    }
+  }
+}
+
+function drawChapter4() {
+  if (part == 0) {
+    drawStory("Water is weird. Most liquids just get heavier and heavier as they get colder, and then they freeze and sink. Flip the switch to get one of those.", false);
+    drawArrow(650, 571);
+  } else if (part == 1) {
+    drawStory("This is the boring liquid. It's about to get the exact same winter as before.", false);
+    drawQuestion("Will Bobby be fine?", "Yes", "No", "");
+  } else if (part == 2) {
+    // chess board is 8 squares so he gets 8
+    var squares = Math.ceil((0.85 - ice) / 0.85 * 8);
+
+    if (ice == 0) {
+      if (topT < 3.9) {
+        drawStory("It went straight past 4. The bottom is getting just as cold as the top.", false);
+      } else {
+        drawStory("Same winter. Both halves are going down together again.", false);
+      }
+    } else if (ice < 0.25) {
+      drawStory("The ice is sinking. It's heavier than the liquid, so it goes to the bottom, where Bobby lives. Squares left: " + squares, false);
+    } else if (ice < 0.6) {
+      drawStory("No blanket at the top this time, so it doesn't slow down. Squares left: " + squares, false);
+    } else {
+      drawStory("He's running out of pond. Squares left: " + squares, false);
+    }
+  } else if (part == 3) {
+    // nothing. on purpose
+  } else {
+    if (guess == 1) {
+      drawStory("Checkmate. You said he'd be fine. The ice sank, piled up and left him nowhere to go. That's what happens in a boring liquid.", true);
+    } else {
+      drawStory("Checkmate. You said he wouldn't be fine and you let it happen anyway. The ice sank, piled up and left him nowhere to go.", true);
+    }
+  }
+}
+
+function drawChapter7() {
+  drawStory(endLine + " It's your pond now. Real life isn't this simple: this has two layers of water and a 30 second winter, and real shallow ponds can freeze solid.", false);
+  drawButton("again", "Start again", 95, 551, 150, 41);
+  drawButton("reset", "Reset", 655, 551, 110, 41);
+}
+
+
+// ---------- CHAPTER 6, THE DOTS ----------
+
+var waterDots = []; // normal water
+var coldDots = []; // water under 4 degrees, has 1 hexagon in it
+var iceDots = [];
+
+// i might not be able to explain some of this i am so sorry
+// all three of them have 32 dots, i counted
+function makeDots() {
+  var i;
+  var row;
+  var col;
+
+  // water, just rows but every dot is pushed a random bit
+  for (i = 0; i < 32; i++) {
+    row = Math.floor(i / 8);
+    col = i % 8;
+    waterDots.push({
+      x: 26 + col * 45 + Math.random() * 10 - 5,
+      y: 314 - row * 41 + Math.random() * 10 - 5
+    });
+  }
+
+  // cold water. the hexagon goes first and then the rest goes around it
+  for (i = 0; i < 6; i++) {
+    var angle = i * Math.PI / 3 + Math.PI / 6;
+    coldDots.push({ x: 185 + Math.cos(angle) * 48, y: 215 + Math.sin(angle) * 48 });
+  }
+  row = 0;
+  while (coldDots.length < 32) {
+    for (col = 0; col < 8; col++) {
+      var x = 26 + col * 45;
+      var y = 314 - row * 41;
+      var far = Math.sqrt((x - 185) * (x - 185) + (y - 215) * (y - 215));
+      // leave a hole for the hexagon
+      if (far > 76 && coldDots.length < 32) {
+        coldDots.push({ x: x + Math.random() * 8 - 4, y: y + Math.random() * 8 - 4 });
+      }
+    }
+    row = row + 1;
+  }
+
+  // ice, this makes the hexagons. 48 is how far apart they are
+  // every other row is moved sideways. drew this on paper like 5 times
+  for (row = 0; row < 4; row++) {
+    for (col = 0; col < 4; col++) {
+      var iceX = 40 + col * 83;
+      if (row % 2 == 1) {
+        iceX = iceX + 41.5;
+      }
+      var iceY = 38 + row * 72;
+      iceDots.push({ x: iceX, y: iceY });
+      iceDots.push({ x: iceX, y: iceY + 48 });
+    }
+  }
+}
+makeDots();
+
+// howMuch is how much they shake
+// firstLines is how many dots get lines between them
+function drawDots(dots, boxX, boxY, howMuch, firstLines) {
+  var i;
+  var j;
+
+  // lines between dots that are next to each other
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 4;
+  for (i = 0; i < firstLines; i++) {
+    for (j = i + 1; j < firstLines; j++) {
+      var dx = dots[i].x - dots[j].x;
+      var dy = dots[i].y - dots[j].y;
+      var far = Math.sqrt(dx * dx + dy * dy);
+      if (far < 52) {
+        ctx.beginPath();
+        ctx.moveTo(boxX + dots[i].x, boxY + dots[i].y);
+        ctx.lineTo(boxX + dots[j].x, boxY + dots[j].y);
+        ctx.stroke();
+      }
+    }
+  }
+
+  for (i = 0; i < dots.length; i++) {
+    var shake = howMuch;
+    if (i < firstLines) {
+      shake = 0; // locked in
+    }
+    var x = boxX + dots[i].x + Math.sin(bobbyTime * 4 + i * 5) * shake;
+    var y = boxY + dots[i].y + Math.cos(bobbyTime * 5 + i * 3) * shake;
+    ctx.fillStyle = "#3f48cc";
+    ctx.beginPath();
+    ctx.arc(x, y, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "black";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+  }
+}
+
+function drawChapter6() {
+  ctx.fillStyle = "#97d9f5";
+  ctx.fillRect(0, 0, 900, 600);
+
+  drawBox(60, 135, 370, 345);
+  drawBox(470, 135, 370, 345);
+
+  if (part == 0) {
+    drawStory("Water molecules hold on to each other. In normal water it's a mess. They're packed close and they never stop moving.", true);
+  } else if (part == 1) {
+    drawStory("In ice they lock into a pattern, and the pattern has gaps. It's the same number of dots, but ice takes up about 9% more room.", true);
+  } else {
+    drawStory("Below 4°C water already starts building the pattern, so it gets bigger before it even freezes. Bigger but not heavier, so it floats.", true);
+  }
+
+  var leftName = "Water";
+  if (part == 2) {
+    leftName = "Water below 4°C";
+    drawDots(coldDots, 60, 135, 2, 6);
+  } else {
+    drawDots(waterDots, 60, 135, 3, 0);
+  }
+
+  ctx.fillStyle = "black";
+  ctx.textAlign = "center";
+  if (part == 0) {
+    ctx.font = "bold 90px 'Comic Sans MS', 'Comic Neue', cursive";
+    ctx.fillText("?", 655, 340);
+  } else {
+    drawDots(iceDots, 470, 135, 0, 32);
+  }
+
+  ctx.fillStyle = "black";
+  ctx.textAlign = "center";
+  ctx.font = "bold 26px 'Comic Sans MS', 'Comic Neue', cursive";
+  ctx.fillText(leftName, 245, 516);
+  if (part > 0) {
+    ctx.fillText("Ice", 655, 516);
+    ctx.font = "18px 'Comic Sans MS', 'Comic Neue', cursive";
+    ctx.fillText("The gaps are drawn way bigger than they really are, or you wouldn't see them.", 450, 566);
+  }
+}
+
+
+// ---------- DRAW EVERYTHING ----------
+
+function draw() {
+  buttons = [];
+
+  if (chapter == 6) {
+    drawChapter6();
+  } else {
+    // order matters, later things go on top
+    drawSky();
+    drawGround();
+    drawWater();
+    drawChunks(); // before the big ice so it can cover them
+    if (isWeird == true) {
+      drawIceSheet();
+    } else {
+      drawIcePile();
+    }
+    drawPondOutline();
+    drawBobby();
+
+    // no text at all when he just died
+    if (chapter == 4 && part == 3) {
+      // shhh
+    } else {
+      drawTemperatures();
+    }
+
+    if (switchShows()) {
+      drawSwitch();
+    }
+
+    if (chapter == 1) {
+      drawChapter1();
+    } else if (chapter == 2) {
+      drawChapter2();
+    } else if (chapter == 3) {
+      drawChapter3();
+    } else if (chapter == 4) {
+      drawChapter4();
+    } else if (chapter == 7) {
+      drawChapter7();
+    }
+
+    if (chapter == 4 && part == 3) {
+      // still shhh
+    } else {
+      drawBobbyTitle();
+    }
+  }
+
+  // little hand when you can click something
+  var hand = false;
+  for (var i = 0; i < buttons.length; i++) {
+    if (mouseIsIn(buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h)) {
+      hand = true;
+    }
+  }
+  if (switchWorks() && mouseIsIn(switchX, switchY, switchW, switchH)) {
+    hand = true;
+  }
+  if (hand == true) {
     canvas.style.cursor = "pointer";
   } else {
     canvas.style.cursor = "default";
   }
 
-  airLabel.textContent = "Air: " + air + "°C";
+  // the slider
+  slider.disabled = sliderLocked;
+  if (sliderLocked == true) {
+    slider.value = air;
+    airLabel.textContent = "Air: " + Math.round(air) + "°C";
+  } else {
+    airLabel.textContent = "Air: " + air + "°C";
+  }
 }
 
 function gameLoop(now) {
@@ -707,11 +1325,15 @@ function gameLoop(now) {
     dt = 0.05;
   }
 
-  updatePond(dt);
+  updateChapter(dt);
+  if (pondIsRunning()) {
+    updatePond(dt);
+  }
   updateChunks(dt);
   updateBobby(dt);
   draw();
   requestAnimationFrame(gameLoop);
 }
 
+goToChapter(1);
 requestAnimationFrame(gameLoop);

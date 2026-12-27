@@ -75,3 +75,14 @@ body {
   outline: 3px dashed black;
   outline-offset: 4px;
 }
+
+/* grey when its locked */
+#airSlider:disabled {
+  cursor: not-allowed;
+}
+#airSlider:disabled::-webkit-slider-thumb {
+  background: #a9a9a9;
+}
+#airSlider:disabled::-moz-range-thumb {
+  background: #a9a9a9;
+}
