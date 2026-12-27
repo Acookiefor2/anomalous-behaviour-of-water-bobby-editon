@@ -14,6 +14,8 @@ body {
   width: min(900px, 94vw, calc((100vh - 120px) * 1.5));
   border: 5px solid black;
   background: white;
+  touch-action: none; /* so holding the heater works on a phone */
+  user-select: none;
 }
 
 #controls {
@@ -85,4 +87,25 @@ body {
 }
 #airSlider:disabled::-moz-range-thumb {
   background: #a9a9a9;
+}
+
+#soundButton {
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: bold;
+  width: 118px;
+  height: 40px;
+  background: white;
+  color: black;
+  border: 4px solid black;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#soundButton:hover {
+  background: #ffb27a;
+}
+#soundButton:focus-visible {
+  outline: 3px dashed black;
+  outline-offset: 4px;
 }

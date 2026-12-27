@@ -45,6 +45,35 @@ var bobbyGoingRight = false;
 var bobbyAlive = true; // for now
 var bobbyTime = 0; // only for the bobbing up and down
 
+// sounds
+// click, switch and thunk are all me hitting my couch with a bottle
+// heater and wind are both my fan
+var soundButton = document.getElementById("soundButton");
+var soundOn = true;
+var crackSound = new Audio("sounds/crack.wav");
+var thunkSound = new Audio("sounds/thunk.wav");
+var checkmateSound = new Audio("sounds/checkmate.wav");
+var clickSound = new Audio("sounds/click.wav");
+var switchSound = new Audio("sounds/switch.wav");
+var splashSound = new Audio("sounds/splash.wav");
+var winSound = new Audio("sounds/win.wav");
+clickSound.volume = 0.6;
+switchSound.volume = 0.6;
+splashSound.volume = 0.6;
+winSound.volume = 0.9;
+var spaceSound = new Audio("sounds/button.wav"); // me pressing my actual space bar
+spaceSound.volume = 0.8;
+// these two keep going round and round until i stop them
+var windSound = new Audio("sounds/wind.wav");
+var heaterSound = new Audio("sounds/heater.wav");
+windSound.loop = true;
+heaterSound.loop = true;
+heaterSound.volume = 0.6;
+crackSound.volume = 0.5;
+thunkSound.volume = 0.5;
+checkmateSound.volume = 0.9;
+var nextCrack = 0; // how much ice there has to be for the next crack
+
 // the lake at the start
 var lakePic = new Image();
 lakePic.src = "art/lake.png";
@@ -112,6 +141,63 @@ slider.value = 15; // firefox remembers where the slider was when you refresh
 
 slider.addEventListener("input", function () {
   air = Number(slider.value); // its a string if you dont do this
+});
+
+
+function playSound(sound) {
+  if (soundOn == false) {
+    return;
+  }
+  // back to the start or it wont play again while its still playing
+  sound.currentTime = 0;
+  sound.play().catch(function () {
+    // browser said no. its only a sound its fine
+  });
+}
+
+// for the looping ones. you can call it every frame and it wont start twice
+function loopSound(sound, shouldPlay) {
+  if (shouldPlay == true && soundOn == true) {
+    if (sound.paused == true) {
+      sound.play().catch(function () {
+        // same as before
+      });
+    }
+  } else if (sound.paused == false) {
+    sound.pause();
+  }
+}
+
+function updateLoopSounds() {
+  // wind when its below 0, louder when its colder
+  if (air < 0 && pondIsRunning()) {
+    windSound.volume = 0.08 + 0.3 * (-air / 20);
+    loopSound(windSound, true);
+  } else {
+    loopSound(windSound, false);
+  }
+
+  loopSound(heaterSound, heaterOn);
+}
+
+// or it keeps blowing wind at you from another tab
+document.addEventListener("visibilitychange", function () {
+  if (document.hidden) {
+    windSound.pause();
+    heaterSound.pause();
+  }
+});
+
+soundButton.addEventListener("click", function () {
+  if (soundOn == true) {
+    soundOn = false;
+    soundButton.textContent = "Sound: off";
+  } else {
+    soundOn = true;
+    soundButton.textContent = "Sound: on";
+  }
+  // if you dont do this the space bar presses it again when you use the heater
+  soundButton.blur();
 });
 
 
@@ -186,6 +272,14 @@ function updatePond(dt) {
   if (ice < 0) {
     ice = 0;
   }
+
+  // crack every time it grows a bit more
+  if (ice == 0) {
+    nextCrack = 0;
+  } else if (ice > nextCrack) {
+    playSound(crackSound);
+    nextCrack = ice + 0.1;
+  }
 }
 
 
@@ -193,6 +287,7 @@ function resetPond(startTemp) {
   topT = startTemp;
   bottomT = startTemp;
   ice = 0;
+  nextCrack = 0;
   bobbyAlive = true; // welcome back
   sinkingChunks = [];
   chunkTimer = 0;
@@ -246,6 +341,10 @@ function updateChunks(dt) {
       if (c.y + c.h > pileTop + 8) {
         c.y = pileTop + 8 - c.h;
         c.landed = true;
+        // not when he just died, that bit is meant to be silent
+        if (bobbyAlive == true) {
+          playSound(thunkSound);
+        }
       }
     } else {
       // if the pile melts go down with it
@@ -291,6 +390,10 @@ function updateBobby(dt) {
     // no more room
     if (ice >= 0.85) {
       bobbyAlive = false;
+      // chapter 4 waits 2 seconds first
+      if (chapter != 4) {
+        playSound(checkmateSound);
+      }
     }
   } else {
     // float up to the top and stay there
@@ -345,10 +448,11 @@ canvas.addEventListener("pointerdown", function (event) {
 
   // the heater goes in the same place as the switch, theyre never there together
   if (chapter == 5 && part == 1 && mouseIsIn(switchX, switchY, switchW, switchH)) {
-    heaterHeld = true;
+    pressHeater();
   }
 
   if (switchWorks() && mouseIsIn(switchX, switchY, switchW, switchH)) {
+    playSound(switchSound);
     if (isWeird == true) {
       isWeird = false;
     } else {
@@ -365,12 +469,24 @@ canvas.addEventListener("pointerdown", function (event) {
   }
 });
 
+function pressHeater() {
+  // holding space sends this loads of times, only the first one makes a noise
+  if (heaterHeld == false) {
+    playSound(spaceSound);
+  }
+  heaterHeld = true;
+}
+
 // letting go of the heater. its on window so it still works if the mouse moved off it
 window.addEventListener("pointerup", function () {
   heaterHeld = false;
 });
 window.addEventListener("pointercancel", function () {
   heaterHeld = false;
+});
+// holding your finger down on a phone opens a menu, no thanks
+canvas.addEventListener("contextmenu", function (event) {
+  event.preventDefault();
 });
 window.addEventListener("blur", function () {
   heaterHeld = false;
@@ -386,7 +502,7 @@ document.addEventListener("keydown", function (event) {
   if (event.key == " " && chapter == 5) {
     event.preventDefault(); // space scrolls the page if you dont do this
     if (part == 1) {
-      heaterHeld = true;
+      pressHeater();
     }
   }
   if (event.repeat) {
@@ -426,6 +542,7 @@ function goInTheLake() {
   // part 1 is zooming in, dont start it twice
   if (part == 0) {
     goToPart(1);
+    playSound(splashSound);
   }
 }
 
@@ -497,6 +614,7 @@ function startRematch() {
 
 function buttonClicked(name) {
   buttons = []; // so you cant click it twice
+  playSound(clickSound);
 
   if (name == "answer1" || name == "answer2" || name == "answer3") {
     if (name == "answer1") {
@@ -637,6 +755,7 @@ function updateChapter(dt) {
       // 2 seconds of nothing. let them think about what they did
       if (partTime > 2) {
         goToPart(4);
+        playSound(checkmateSound);
       }
     }
   } else if (chapter == 5) {
@@ -663,6 +782,7 @@ function updateChapter(dt) {
       } else if (winterLeft <= 0) {
         winterLeft = 0;
         heaterOn = false;
+        playSound(winSound);
         goToPart(3);
       }
     } else if (part == 4) {
@@ -1656,6 +1776,7 @@ function gameLoop(now) {
   }
   updateChunks(dt);
   updateBobby(dt);
+  updateLoopSounds();
   draw();
   requestAnimationFrame(gameLoop);
 }
