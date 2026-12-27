@@ -79,6 +79,14 @@ var partTime = 0; // seconds since this part started
 var guess = 0; // which answer they clicked, 1 2 or 3
 var sliderLocked = true;
 
+// chapter 5 stuff
+var maxFuel = 20;
+var fuel = 20;
+var winterLeft = 60;
+var losses = 0;
+var heaterHeld = false; // are they holding it
+var heaterOn = false; // is it actually on. not the same thing if theres no fuel
+
 // all the buttons on the screen right now. gets emptied and filled every frame
 var buttons = [];
 
@@ -319,6 +327,11 @@ canvas.addEventListener("pointerdown", function (event) {
     }
   }
 
+  // the heater goes in the same place as the switch, theyre never there together
+  if (chapter == 5 && part == 1 && mouseIsIn(switchX, switchY, switchW, switchH)) {
+    heaterHeld = true;
+  }
+
   if (switchWorks() && mouseIsIn(switchX, switchY, switchW, switchH)) {
     if (isWeird == true) {
       isWeird = false;
@@ -336,8 +349,30 @@ canvas.addEventListener("pointerdown", function (event) {
   }
 });
 
-// enter for next and 1 2 3 for the questions
+// letting go of the heater. its on window so it still works if the mouse moved off it
+window.addEventListener("pointerup", function () {
+  heaterHeld = false;
+});
+window.addEventListener("pointercancel", function () {
+  heaterHeld = false;
+});
+window.addEventListener("blur", function () {
+  heaterHeld = false;
+});
+document.addEventListener("keyup", function (event) {
+  if (event.key == " ") {
+    heaterHeld = false;
+  }
+});
+
+// space for the heater, enter for next and 1 2 3 for the questions
 document.addEventListener("keydown", function (event) {
+  if (event.key == " " && chapter == 5) {
+    event.preventDefault(); // space scrolls the page if you dont do this
+    if (part == 1) {
+      heaterHeld = true;
+    }
+  }
   if (event.repeat) {
     return;
   }
@@ -393,6 +428,12 @@ function goToChapter(number) {
     air = 10;
     resetPond(10);
     sliderLocked = true;
+  } else if (chapter == 5) {
+    air = 10;
+    resetPond(10);
+    isWeird = false;
+    sliderLocked = true;
+    losses = 0;
   } else if (chapter == 6) {
     air = 10;
     resetPond(10);
@@ -404,6 +445,22 @@ function goToChapter(number) {
   }
 
   slider.value = air;
+}
+
+function startRematch() {
+  resetPond(10);
+  isWeird = false;
+  if (losses >= 2) {
+    maxFuel = 25; // ok fine have some more
+  } else {
+    maxFuel = 20;
+  }
+  fuel = maxFuel;
+  winterLeft = 60;
+  heaterHeld = false;
+  heaterOn = false;
+  air = -15;
+  goToPart(1);
 }
 
 function buttonClicked(name) {
@@ -423,6 +480,8 @@ function buttonClicked(name) {
     air = 15;
     slider.value = 15;
     resetPond(15);
+  } else if (name == "rematch") {
+    startRematch();
   } else if (name == "again") {
     goToChapter(1);
   } else if (name == "next") {
@@ -437,7 +496,17 @@ function buttonClicked(name) {
     } else if (chapter == 3) {
       goToChapter(4);
     } else if (chapter == 4) {
-      goToChapter(6); // TODO chapter 5
+      goToChapter(5);
+    } else if (chapter == 5) {
+      if (part == 3) {
+        // same winter again but with real water
+        isWeird = true;
+        resetPond(10);
+        air = -15;
+        goToPart(4);
+      } else {
+        goToChapter(6);
+      }
     } else if (chapter == 6) {
       if (part == 0) {
         goToPart(1);
@@ -477,6 +546,8 @@ function pondIsRunning() {
   } else if (chapter == 3 && part > 0) {
     return true;
   } else if (chapter == 4 && part == 2) {
+    return true;
+  } else if (chapter == 5 && (part == 1 || part == 4)) {
     return true;
   } else if (chapter == 7) {
     return true;
@@ -518,6 +589,42 @@ function updateChapter(dt) {
       // 2 seconds of nothing. let them think about what they did
       if (partTime > 2) {
         goToPart(4);
+      }
+    }
+  } else if (chapter == 5) {
+    if (part == 1) {
+      // the heater
+      if (heaterHeld == true && fuel > 0) {
+        heaterOn = true;
+        air = 15;
+        fuel = fuel - dt;
+        if (fuel < 0) {
+          fuel = 0;
+        }
+      } else {
+        heaterOn = false;
+        air = -15;
+      }
+
+      winterLeft = winterLeft - dt;
+
+      if (bobbyAlive == false) {
+        losses = losses + 1;
+        heaterOn = false;
+        goToPart(2);
+      } else if (winterLeft <= 0) {
+        winterLeft = 0;
+        heaterOn = false;
+        goToPart(3);
+      }
+    } else if (part == 4) {
+      // the whole 60 second winter in 10 seconds, so the pond has to go 6 times
+      // it already goes once in gameLoop so this is the other 5
+      for (var i = 0; i < 5; i++) {
+        updatePond(dt);
+      }
+      if (partTime > 10) {
+        goToPart(5);
       }
     }
   }
@@ -1089,6 +1196,110 @@ function drawChapter4() {
   }
 }
 
+// one bar. full is how much it can have
+function drawBar(name, amount, full, colour, y) {
+  ctx.fillStyle = "black";
+  ctx.font = "bold 20px 'Comic Sans MS', 'Comic Neue', cursive";
+  ctx.textAlign = "left";
+  ctx.fillText(name, 80, y + 19);
+
+  ctx.fillStyle = "#dddddd";
+  ctx.fillRect(170, y, 580, 25);
+  ctx.fillStyle = colour;
+  ctx.fillRect(170, y, 580 * amount / full, 25);
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.strokeRect(170, y, 580, 25);
+
+  ctx.fillStyle = "black";
+  ctx.fillText(Math.ceil(amount) + "s", 768, y + 19);
+}
+
+function drawHeaterButton() {
+  var text = "";
+  if (part != 1) {
+    ctx.fillStyle = "#a9a9a9";
+    text = "Heater (not needed)";
+  } else if (fuel <= 0) {
+    ctx.fillStyle = "#a9a9a9";
+    text = "Out of fuel";
+  } else if (heaterOn == true) {
+    ctx.fillStyle = "#ffd23f";
+    text = "HEATING";
+  } else {
+    ctx.fillStyle = "#ff7f27";
+    text = "Hold to heat (or space)";
+  }
+  ctx.fillRect(switchX, switchY, switchW, switchH);
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.strokeRect(switchX, switchY, switchW, switchH);
+
+  ctx.fillStyle = "black";
+  ctx.font = "bold 20px 'Comic Sans MS', 'Comic Neue', cursive";
+  ctx.textAlign = "center";
+  ctx.fillText(text, switchX + switchW / 2, switchY + 27);
+}
+
+// wiggly lines going down into the water when the heater is on
+function drawHeat() {
+  ctx.strokeStyle = "#ff7f27";
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  // starts at 3 because the first ones go through the temperature
+  for (var i = 3; i < 9; i++) {
+    var x = 100 + i * 87;
+    ctx.beginPath();
+    for (var j = 0; j < 9; j++) {
+      ctx.lineTo(x + Math.sin(j * 1.3 - bobbyTime * 9) * 6, 129 + j * 6);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawChapter5() {
+  if (part == 0) {
+    drawStory("Rematch. Still the boring liquid, but you get a heater. 20 seconds of fuel for 60 seconds of winter. Hold the button or the space bar.", false);
+    drawBox(345, 190, 475, 170);
+    ctx.fillStyle = "black";
+    ctx.font = "bold 24px 'Comic Sans MS', 'Comic Neue', cursive";
+    ctx.textAlign = "center";
+    ctx.fillText("Keep Bobby alive for 60 seconds", 582, 240);
+    drawButton("rematch", "Start", 482, 276, 200, 50);
+  } else if (part == 1) {
+    drawBox(60, 9, 780, 96);
+    drawBar("Fuel", fuel, maxFuel, "#ff7f27", 22);
+    drawBar("Winter", winterLeft, 60, "#7fb8e6", 62);
+    if (heaterOn == true) {
+      drawHeat();
+    }
+    drawHeaterButton();
+  } else if (part == 2) {
+    // wait a second first or they click rematch by accident
+    if (partTime > 1) {
+      if (losses == 2) {
+        drawStory("Checkmate again. Fine, have 25 seconds of fuel this time. Wait for the ice, then heat in short bursts.", false);
+      } else if (fuel > 3) {
+        drawStory("Checkmate. You still had " + Math.floor(fuel) + " seconds of fuel. It doesn't help him if you don't use it.", false);
+      } else {
+        drawStory("Checkmate. You ran out of fuel. Don't hold it down the whole time. Wait for the ice, then heat in short bursts.", false);
+      }
+      drawButton("rematch", "Rematch", 482, 276, 200, 50);
+    }
+  } else if (part == 3) {
+    drawStory("He lived. You had to babysit a heater for a whole minute though. Now watch the same winter with real water. You don't get to touch the heater.", true);
+    drawHeaterButton();
+  } else if (part == 4) {
+    drawStory("Real water. The same 60 second winter, but 6 times faster so you don't have to sit through it.", false);
+    drawHeaterButton();
+  } else {
+    drawStory("He's fine without you. Real water does that job all winter, for free.", true);
+    drawHeaterButton();
+  }
+}
+
 function drawChapter7() {
   drawStory(endLine + " It's your pond now. Real life isn't this simple: this has two layers of water and a 30 second winter, and real shallow ponds can freeze solid.", false);
   drawButton("again", "Start again", 95, 551, 150, 41);
@@ -1278,6 +1489,8 @@ function draw() {
       drawChapter3();
     } else if (chapter == 4) {
       drawChapter4();
+    } else if (chapter == 5) {
+      drawChapter5();
     } else if (chapter == 7) {
       drawChapter7();
     }
@@ -1297,6 +1510,9 @@ function draw() {
     }
   }
   if (switchWorks() && mouseIsIn(switchX, switchY, switchW, switchH)) {
+    hand = true;
+  }
+  if (chapter == 5 && part == 1 && mouseIsIn(switchX, switchY, switchW, switchH)) {
     hand = true;
   }
   if (hand == true) {
