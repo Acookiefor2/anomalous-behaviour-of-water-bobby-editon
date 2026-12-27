@@ -34,7 +34,8 @@ bobbyPic.src = "art/bobby.png";
 var bobbyDeadPic = new Image();
 bobbyDeadPic.src = "art/bobby_dead.png";
 
-var bobbyTitle = "bobby.png"; // his full title, shows when you hover on him
+// his full title, shows when you hover on him
+var bobbyTitle = "WORLD CHESS CHAMP AND SUPER GM THE MAN WHO TOOK THE SOVEIT CHESS MACHINE BY HIMSELF THE MAN WHO MADE HIS OWN CHESS THE MAN WHO STUDIED LIKE AN ENGINE BOBBY FISCHER";
 var bobbyX = 400;
 var bobbyY = 484;
 var bobbyW = 150;
@@ -42,6 +43,24 @@ var bobbyH = 46;
 var bobbyGoingRight = false;
 var bobbyAlive = true; // for now
 var bobbyTime = 0; // only for the bobbing up and down
+
+// loose bits of ice
+var icePic = new Image();
+icePic.src = "art/ice.png";
+
+// real water ones, they just float so they always stay in the same place
+var floatingChunks = [
+  { x: 85, w: 95, mirror: false },
+  { x: 230, w: 70, mirror: true },
+  { x: 355, w: 120, mirror: false },
+  { x: 540, w: 65, mirror: true },
+  { x: 665, w: 110, mirror: true }
+];
+
+// boring liquid ones, these get added and deleted while its freezing
+var sinkingChunks = [];
+var chunkTimer = 0;
+var chunkTime = 0; // for the bobbing. bobby has his own one
 
 // where the mouse is on the canvas
 var mouseX = -100;
@@ -144,6 +163,70 @@ function resetPond(startTemp) {
   bottomT = startTemp;
   ice = 0;
   bobbyAlive = true; // welcome back
+  sinkingChunks = [];
+  chunkTimer = 0;
+}
+
+
+function addSinkingChunk() {
+  var w = 60 + Math.random() * 90; // 60 to 150
+  var h = w * 0.45;
+  var chunk = {
+    x: pondLeft + 10 + Math.random() * (760 - w),
+    y: pondTop - 10,
+    w: w,
+    h: h,
+    speed: 40,
+    landed: false,
+    mirror: Math.random() < 0.5
+  };
+  sinkingChunks.push(chunk);
+}
+
+function updateChunks(dt) {
+  chunkTime = chunkTime + dt;
+
+  if (isWeird == true) {
+    return; // floating ones dont need anything
+  }
+
+  // make new ones while its freezing. not at the end, theres no space
+  if (air < 0 && ice > 0 && ice < 0.8) {
+    chunkTimer = chunkTimer - dt;
+    if (chunkTimer <= 0 && sinkingChunks.length < 5) {
+      addSinkingChunk();
+      chunkTimer = 0.5;
+    }
+  }
+
+  var pileTop = pondBottom - 420 * ice;
+
+  // backwards because deleting stuff while going forwards skips some
+  for (var i = sinkingChunks.length - 1; i >= 0; i--) {
+    var c = sinkingChunks[i];
+
+    if (c.landed == false) {
+      c.speed = c.speed + 200 * dt;
+      if (c.speed > 260) {
+        c.speed = 260;
+      }
+      c.y = c.y + c.speed * dt;
+
+      if (c.y + c.h > pileTop + 8) {
+        c.y = pileTop + 8 - c.h;
+        c.landed = true;
+      }
+    } else {
+      // if the pile melts go down with it
+      if (c.y + c.h < pileTop + 8) {
+        c.y = pileTop + 8 - c.h;
+      }
+      // the pile grew over it so nobody can see it anymore, or it all melted
+      if (c.y > pileTop + 8 || ice <= 0) {
+        sinkingChunks.splice(i, 1);
+      }
+    }
+  }
 }
 
 
@@ -300,6 +383,51 @@ function drawWater() {
   ctx.fillRect(pondLeft, pondTop, pondRight - pondLeft, pondBottom - pondTop);
 }
 
+function drawOneChunk(x, y, w, h, mirror) {
+  if (mirror == true) {
+    ctx.save();
+    ctx.translate(x + w, y);
+    ctx.scale(-1, 1);
+    ctx.drawImage(icePic, 0, 0, w, h);
+    ctx.restore();
+  } else {
+    ctx.drawImage(icePic, x, y, w, h);
+  }
+}
+
+function drawChunks() {
+  if (ice <= 0) {
+    return;
+  }
+
+  var i;
+  if (isWeird == true) {
+    // they start tiny and get to full size
+    var size = ice / 0.03;
+    if (size > 1) {
+      size = 1;
+    }
+    // they go down a bit as the sheet gets thicker so it covers them
+    var down = 420 * ice * 0.4;
+    if (down > 14) {
+      down = 14;
+    }
+
+    for (i = 0; i < floatingChunks.length; i++) {
+      var f = floatingChunks[i];
+      var w = f.w * size;
+      var h = w * 0.45;
+      var bob = Math.sin(chunkTime * 2 + i * 2) * 2;
+      drawOneChunk(f.x + (f.w - w) / 2, pondTop - 11 + down + bob, w, h, f.mirror);
+    }
+  } else {
+    for (i = 0; i < sinkingChunks.length; i++) {
+      var c = sinkingChunks[i];
+      drawOneChunk(c.x, c.y, c.w, c.h, c.mirror);
+    }
+  }
+}
+
 // the ice hangs down from the top
 function drawIceSheet() {
   if (ice <= 0) {
@@ -404,16 +532,43 @@ function drawBobby() {
   }
 }
 
-// shows his title when the mouse is on him
+// canvas cant do new lines by itself so this chops the text up
+// set the font before you call it or it measures the wrong thing
+function splitIntoLines(text, maxWidth) {
+  var words = text.split(" ");
+  var lines = [];
+  var line = "";
+  for (var i = 0; i < words.length; i++) {
+    var test = "";
+    if (line == "") {
+      test = words[i];
+    } else {
+      test = line + " " + words[i];
+    }
+
+    if (ctx.measureText(test).width > maxWidth && line != "") {
+      lines.push(line);
+      line = words[i];
+    } else {
+      line = test;
+    }
+  }
+  lines.push(line);
+  return lines;
+}
+
+// shows his title when the mouse is on him. he has a lot of title
 function drawBobbyTitle() {
   if (mouseIsIn(bobbyX, bobbyY, bobbyW, bobbyH) == false) {
     return;
   }
 
   ctx.font = "bold 20px 'Comic Sans MS', 'Comic Neue', cursive";
-  var w = ctx.measureText(bobbyTitle).width + 28;
+  var lines = splitIntoLines(bobbyTitle, 430);
+  var w = 460;
+  var h = lines.length * 27 + 22;
   var x = bobbyX + bobbyW / 2 - w / 2;
-  var y = bobbyY - 52;
+  var y = bobbyY - h - 14;
 
   // keep it on the screen
   if (x < 8) {
@@ -421,16 +576,22 @@ function drawBobbyTitle() {
   } else if (x + w > 892) {
     x = 892 - w;
   }
+  // no space above him, put it under him
+  if (y < 8) {
+    y = bobbyY + bobbyH + 14;
+  }
 
   ctx.fillStyle = "white";
-  ctx.fillRect(x, y, w, 38);
+  ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = "black";
   ctx.lineWidth = 4;
   ctx.lineJoin = "round";
-  ctx.strokeRect(x, y, w, 38);
+  ctx.strokeRect(x, y, w, h);
   ctx.fillStyle = "black";
   ctx.textAlign = "center";
-  ctx.fillText(bobbyTitle, x + w / 2, y + 26);
+  for (var i = 0; i < lines.length; i++) {
+    ctx.fillText(lines[i], x + w / 2, y + 31 + i * 27);
+  }
 }
 
 // the sides are wonky on purpose
@@ -515,6 +676,7 @@ function draw() {
   drawSky();
   drawGround();
   drawWater();
+  drawChunks(); // before the big ice so it can cover them
   if (isWeird == true) {
     drawIceSheet();
   } else {
@@ -546,6 +708,7 @@ function gameLoop(now) {
   }
 
   updatePond(dt);
+  updateChunks(dt);
   updateBobby(dt);
   draw();
   requestAnimationFrame(gameLoop);
